@@ -20,6 +20,7 @@ def _parse_optional_int(env_name: str) -> int | None:
 
 ADMIN_ID: int | None = _parse_optional_int("ADMIN_ID")
 BACKUP_CHANNEL_ID: int | None = _parse_optional_int("BACKUP_CHANNEL_ID")
+BACKUP_MESSAGE_ID: int | None = _parse_optional_int("BACKUP_MESSAGE_ID")
 
 DATA_FILE: str = os.getenv("DATA_FILE", "user_data.json")
 STATS_FILE: str = os.getenv("STATS_FILE", "stats.json")

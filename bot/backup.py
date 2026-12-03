@@ -2,10 +2,10 @@ import asyncio
 import io
 import json
 
-from telegram import Bot, InputFile
-from telegram.error import TelegramError
+from telegram import Bot, InputFile, InputMediaDocument
+from telegram.error import BadRequest, TelegramError
 
-from bot.config import BACKUP_CHANNEL_ID
+from bot.config import BACKUP_CHANNEL_ID, BACKUP_MESSAGE_ID
 from bot.stats import load_stats, save_stats
 from bot.storage import load_data, reload_data, save_data
 
@@ -13,16 +13,39 @@ _backup_lock = asyncio.Lock()
 _backup_pending = False
 
 
+async def _get_backup_file_id(bot: Bot) -> str | None:
+    if BACKUP_CHANNEL_ID is None:
+        return None
+
+    if BACKUP_MESSAGE_ID is not None:
+        fwd = await bot.forward_message(
+            chat_id=BACKUP_CHANNEL_ID,
+            from_chat_id=BACKUP_CHANNEL_ID,
+            message_id=BACKUP_MESSAGE_ID,
+            disable_notification=True,
+        )
+        try:
+            return fwd.document.file_id if fwd.document else None
+        finally:
+            try:
+                await bot.delete_message(chat_id=BACKUP_CHANNEL_ID, message_id=fwd.message_id)
+            except TelegramError:
+                pass
+
+    chat = await bot.get_chat(BACKUP_CHANNEL_ID)
+    pinned = chat.pinned_message
+    return pinned.document.file_id if pinned and pinned.document else None
+
+
 async def restore_from_channel(bot: Bot) -> None:
     if BACKUP_CHANNEL_ID is None:
         return
     try:
-        chat = await bot.get_chat(BACKUP_CHANNEL_ID)
-        pinned = chat.pinned_message
-        if not pinned or not pinned.document:
+        file_id = await _get_backup_file_id(bot)
+        if not file_id:
             return
 
-        tg_file = await bot.get_file(pinned.document.file_id)
+        tg_file = await bot.get_file(file_id)
         raw_bytes = await tg_file.download_as_bytearray()
         payload = json.loads(raw_bytes.decode("utf-8"))
         if not isinstance(payload, dict):
@@ -52,6 +75,19 @@ async def backup_to_channel(bot: Bot) -> None:
         }
         raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
         buf = io.BytesIO(raw)
+
+        if BACKUP_MESSAGE_ID is not None:
+            try:
+                await bot.edit_message_media(
+                    chat_id=BACKUP_CHANNEL_ID,
+                    message_id=BACKUP_MESSAGE_ID,
+                    media=InputMediaDocument(media=buf, filename="bot_backup.json"),
+                )
+            except BadRequest as exc:
+                if "message is not modified" not in str(exc).lower():
+                    raise
+            return
+
         sent = await bot.send_document(
             chat_id=BACKUP_CHANNEL_ID,
             document=InputFile(buf, filename="bot_backup.json"),

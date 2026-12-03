@@ -13,3 +13,5 @@ services:
         sync: false
       - key: BACKUP_CHANNEL_ID
         sync: false
+      - key: BACKUP_MESSAGE_ID
+        sync: false
