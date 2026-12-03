@@ -11,3 +11,5 @@ services:
         sync: false
       - key: ADMIN_ID
         sync: false
+      - key: BACKUP_CHANNEL_ID
+        sync: false

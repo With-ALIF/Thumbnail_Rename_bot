@@ -1,4 +1,5 @@
 from telegram.ext import (
+    Application,
     ApplicationBuilder,
     CallbackQueryHandler,
     CommandHandler,
@@ -6,6 +7,7 @@ from telegram.ext import (
     filters,
 )
 
+from bot.backup import restore_from_channel
 from bot.config import BOT_TOKEN
 from bot.handlers import (
     button_handler,
@@ -19,9 +21,13 @@ from bot.handlers import (
 from bot.keepalive import start_keepalive_server
 
 
+async def _post_init(app: Application) -> None:
+    await restore_from_channel(app.bot)
+
+
 def main() -> None:
     start_keepalive_server()
-    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app = ApplicationBuilder().token(BOT_TOKEN).post_init(_post_init).build()
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_handler))

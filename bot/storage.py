@@ -23,6 +23,11 @@ def save_data(data: dict[str, dict[str, Any]]) -> None:
 data_store: dict[str, dict[str, Any]] = load_data()
 
 
+def reload_data() -> None:
+    data_store.clear()
+    data_store.update(load_data())
+
+
 def get_user_record(user_id: int) -> dict[str, Any]:
     key = str(user_id)
     if key not in data_store:
@@ -52,9 +57,10 @@ def set_user_custom_name(user_id: int, filename: str) -> dict[str, Any]:
     return rec
 
 
-def set_last_pdf(user_id: int, file_id: str) -> dict[str, Any]:
+def set_last_pdf(user_id: int, file_id: str, filename: str | None = None) -> dict[str, Any]:
     rec = get_user_record(user_id)
     rec["last_pdf_id"] = file_id
+    rec["custom_name"] = filename
     save_data(data_store)
     return rec
 

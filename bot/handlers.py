@@ -6,6 +6,7 @@ import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
+from bot.backup import schedule_backup
 from bot.config import ADMIN_ID
 from bot.downloader import download_pdf_from_url
 from bot.progress import ProgressReporter
@@ -23,7 +24,7 @@ from bot.storage import (
 URL_PATTERN = re.compile(r"^https?://\S+$", re.IGNORECASE)
 
 
-async def _send_pdf_options(update: Update, raw_filename: str) -> None:
+async def _send_pdf_options(update: Update, raw_filename: str, has_thumb: bool = False) -> None:
     message = update.effective_message
     if not message:
         return
@@ -31,6 +32,8 @@ async def _send_pdf_options(update: Update, raw_filename: str) -> None:
         [InlineKeyboardButton("নাম পরিবর্তন করো ✏️", callback_data="rename")],
         [InlineKeyboardButton("থাম্বনেইল পরিবর্তন করো 🖼️", callback_data="thumbnail")],
     ]
+    if has_thumb:
+        keyboard.append([InlineKeyboardButton("সেভ করা থাম্বনেইলে পাঠাও ✅", callback_data="apply_thumb")])
     reply_markup = InlineKeyboardMarkup(keyboard)
     file_name = html.escape(raw_filename or "document.pdf")
     await message.reply_text(
@@ -61,6 +64,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if update.effective_user:
         record_start(update.effective_user.id)
+        schedule_backup(context.bot)
     welcome_text = (
         "<b>👋 স্বাগতম!</b>\n\n"
         "PDF Thumbnail Rename Bot এর মাধ্যমে আপনি সহজেই আপনার PDF ফাইলের <b>নাম</b> এবং <b>থাম্বনেইল</b> পরিবর্তন করতে পারবেন এবং যেকোনো পাবলিক লিংক থেকে PDF ডাউনলোড করতে পারবেন।\n\n"
@@ -116,8 +120,8 @@ async def document_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await message.reply_text("দয়া করে একটি PDF ফাইল আপলোড করুন।")
         return
 
-    set_last_pdf(user.id, doc.file_id)
-    await _send_pdf_options(update, doc.file_name or "document.pdf")
+    rec = set_last_pdf(user.id, doc.file_id, doc.file_name)
+    await _send_pdf_options(update, doc.file_name or "document.pdf", has_thumb=bool(rec.get("thumbnail_file_id")))
 
 
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -133,6 +137,13 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text("নতুন থাম্বনেইল ছবি পাঠান:")
     elif query.data == "help":
         await query.message.reply_text(HELP_TEXT, parse_mode="HTML")
+    elif query.data == "apply_thumb":
+        rec = get_user_record(user_id)
+        if not rec.get("thumbnail_file_id"):
+            await query.message.reply_text("কোনো থাম্বনেইল সেভ করা নেই। আগে একটি থাম্বনেইল সেট করুন।")
+            return
+        await send_updated_pdf(update, context, rec)
+        await query.message.reply_text("আপডেটকৃত PDF আপনার সেভ করা থাম্বনেইল সহ পাঠানো হয়েছে।")
 
 
 async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -149,6 +160,7 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if not text.lower().endswith(".pdf"):
             text += ".pdf"
         rec = set_user_custom_name(user_id, text)
+        schedule_backup(context.bot)
         await message.reply_text(f"PDF এর নতুন নাম সংরক্ষিত হলো: {text}")
 
         await send_updated_pdf(update, context, rec)
@@ -170,9 +182,9 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 rec.get("thumbnail_file_id"),
             )
             if sent_msg.document:
-                set_last_pdf(user_id, sent_msg.document.file_id)
+                rec = set_last_pdf(user_id, sent_msg.document.file_id, filename)
             await status_msg.delete()
-            await _send_pdf_options(update, filename)
+            await _send_pdf_options(update, filename, has_thumb=bool(rec.get("thumbnail_file_id")))
         except ValueError as exc:
             await status_msg.edit_text(f"❌ {exc}")
         except httpx.HTTPError:
@@ -210,6 +222,7 @@ async def photo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if photo_sizes:
             file_id = photo_sizes[-1].file_id
             rec = set_user_thumbnail(user_id, file_id)
+            schedule_backup(context.bot)
             await message.reply_text("থাম্বনেইল সংরক্ষিত হয়েছে।")
 
             await send_updated_pdf(update, context, rec)
