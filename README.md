@@ -59,7 +59,9 @@ A modular Telegram bot built with **python-telegram-bot** that lets users **rena
    Copy `.env.example` to `.env` and set your values:
    ```env
    BOT_TOKEN=telegram_bot_token
-   ADMIN_ID= 1234567890
+   ADMIN_ID=1234567890
+   BACKUP_CHANNEL_ID=-1002649207866
+   BACKUP_MESSAGE_ID=251
    ```
 
 4. **Run the bot**
@@ -75,7 +77,7 @@ A modular Telegram bot built with **python-telegram-bot** that lets users **rena
 2. On **Render**, create a new **Web Service** connected to your repository:
    - **Build Command:** `pip install -r requirements.txt`
    - **Start Command:** `python main.py`
-   - **Environment Variables:** Add `BOT_TOKEN` and `ADMIN_ID`.
+   - **Environment Variables:** Add `BOT_TOKEN`, `ADMIN_ID`, `BACKUP_CHANNEL_ID`, and `BACKUP_MESSAGE_ID`.
 3. On **UptimeRobot**, add an `HTTP(s)` monitor pointing to your Render service URL (e.g. `https://your-app.onrender.com`) with a 5-minute interval.
 
 > **Note:** Render free-tier local files (`user_data.json`, `stats.json`) are ephemeral and reset on redeploy/restart.

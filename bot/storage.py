@@ -33,7 +33,9 @@ def get_user_record(user_id: int) -> dict[str, Any]:
     if key not in data_store:
         data_store[key] = {
             "last_pdf_id": None,
+            "original_name": None,
             "custom_name": None,
+            "saved_custom_name": None,
             "thumbnail_file_id": None,
             "awaiting_name": False,
             "awaiting_thumb": False,
@@ -52,6 +54,7 @@ def set_user_thumbnail(user_id: int, file_id: str) -> dict[str, Any]:
 def set_user_custom_name(user_id: int, filename: str) -> dict[str, Any]:
     rec = get_user_record(user_id)
     rec["custom_name"] = filename
+    rec["saved_custom_name"] = filename
     rec["awaiting_name"] = False
     save_data(data_store)
     return rec
@@ -60,7 +63,22 @@ def set_user_custom_name(user_id: int, filename: str) -> dict[str, Any]:
 def set_last_pdf(user_id: int, file_id: str, filename: str | None = None) -> dict[str, Any]:
     rec = get_user_record(user_id)
     rec["last_pdf_id"] = file_id
+    rec["original_name"] = filename
     rec["custom_name"] = filename
+    save_data(data_store)
+    return rec
+
+
+def select_name_mode(user_id: int, *, use_existing: bool) -> dict[str, Any]:
+    rec = get_user_record(user_id)
+    if use_existing and rec.get("saved_custom_name"):
+        saved_stem = os.path.splitext(rec["saved_custom_name"])[0]
+        orig_ext = os.path.splitext(rec.get("original_name") or "")[1]
+        if not orig_ext:
+            orig_ext = os.path.splitext(rec["saved_custom_name"])[1]
+        rec["custom_name"] = f"{saved_stem}{orig_ext}"
+    else:
+        rec["custom_name"] = rec.get("original_name") or rec.get("custom_name")
     save_data(data_store)
     return rec
 

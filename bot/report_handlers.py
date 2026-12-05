@@ -1,0 +1,65 @@
+import html
+
+from telegram import Update
+from telegram.error import TelegramError
+from telegram.ext import ContextTypes
+
+from bot.access_guard import ensure_access
+from bot.config import ADMIN_ID
+
+
+async def prompt_user_report(message: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["awaiting_user_report"] = True
+    await message.reply_text(
+        "<b>🐞 সমস্যা / রিপোর্ট পাঠান</b>\n\n"
+        "আপনার যেকোনো সমস্যা বা মতামত (টেক্সট বা স্ক্রিনশট) এখন পাঠান — আমি সরাসরি Admin-এর কাছে পাঠিয়ে দেব।\n"
+        "<i>(বাতিল করতে <code>cancel</code> লিখুন)</i>",
+        parse_mode="HTML",
+    )
+
+
+async def report_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    if not message or not await ensure_access(update, context):
+        return
+    await prompt_user_report(message, context)
+
+
+async def submit_user_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data.pop("awaiting_user_report", False):
+        return False
+
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user:
+        return True
+
+    if message.text and message.text.strip().lower() in {"cancel", "/cancel"}:
+        await message.reply_text("❌ রিপোর্ট পাঠানো বাতিল করা হয়েছে।")
+        return True
+
+    if ADMIN_ID is None:
+        await message.reply_text("⚠️ Admin কনফিগার করা নেই।")
+        return True
+
+    full_name = html.escape(user.full_name or "Unknown")
+    username = f"@{html.escape(user.username)}" if user.username else "N/A"
+    header = (
+        "<b>🐞 নতুন ইউজার রিপোর্ট</b>\n\n"
+        f"• <b>নাম:</b> {full_name}\n"
+        f"• <b>Username:</b> {username}\n"
+        f"• <b>User ID:</b> <code>{user.id}</code>"
+    )
+
+    try:
+        await context.bot.send_message(chat_id=ADMIN_ID, text=header, parse_mode="HTML")
+        await context.bot.copy_message(
+            chat_id=ADMIN_ID,
+            from_chat_id=message.chat_id,
+            message_id=message.message_id,
+        )
+        await message.reply_text("✅ আপনার রিপোর্ট Admin-এর কাছে পাঠানো হয়েছে। ধন্যবাদ!")
+    except TelegramError:
+        await message.reply_text("❌ রিপোর্ট পাঠানো যায়নি। অনুগ্রহ করে পরে আবার চেষ্টা করুন।")
+
+    return True

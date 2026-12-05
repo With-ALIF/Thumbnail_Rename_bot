@@ -5,6 +5,7 @@ import json
 from telegram import Bot, InputFile, InputMediaDocument
 from telegram.error import BadRequest, TelegramError
 
+from bot.access import load_access, save_access
 from bot.config import BACKUP_CHANNEL_ID, BACKUP_MESSAGE_ID
 from bot.stats import load_stats, save_stats
 from bot.storage import load_data, reload_data, save_data
@@ -60,6 +61,10 @@ async def restore_from_channel(bot: Bot) -> None:
         if isinstance(stats, dict):
             save_stats(stats)
 
+        access_data = payload.get("access")
+        if isinstance(access_data, dict):
+            save_access(access_data)
+
         print("☁️ Restored JSON backup from Telegram channel.")
     except (TelegramError, json.JSONDecodeError, OSError) as exc:
         print(f"⚠️ Backup restore skipped: {exc}")
@@ -72,6 +77,7 @@ async def backup_to_channel(bot: Bot) -> None:
         payload = {
             "user_data": load_data(),
             "stats": load_stats(),
+            "access": load_access(),
         }
         raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
         buf = io.BytesIO(raw)

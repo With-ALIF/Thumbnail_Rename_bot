@@ -75,13 +75,14 @@ async def send_updated_pdf(
     status_msg = await message.reply_text("⏳ প্রসেসিং হচ্ছে...")
     try:
         user_id = user.id
+        filename = rec.get("custom_name") or "Updated.pdf"
+        orig_ext = os.path.splitext(filename)[1] or ".pdf"
         pdf_file = await context.bot.get_file(rec["last_pdf_id"])
-        pdf_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_original.pdf")
+        pdf_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_original{orig_ext}")
 
         reporter = ProgressReporter(status_msg, getattr(pdf_file, "file_size", None))
         await _download_telegram_file(pdf_file, pdf_path, reporter)
 
-        filename = rec.get("custom_name") or "Updated.pdf"
         await send_pdf_file(
             update.effective_chat.id,
             context,

@@ -13,6 +13,7 @@ ENV/
 downloads/
 user_data.json
 stats.json
+allowed_users.json
 *.log
 .vscode/
 .idea/
