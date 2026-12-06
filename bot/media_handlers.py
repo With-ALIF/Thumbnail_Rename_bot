@@ -15,7 +15,7 @@ from bot.admin_handlers import (
 )
 from bot.backup import schedule_backup
 from bot.broadcast_handlers import broadcast_to_users
-from bot.report_handlers import submit_user_report
+from bot.report_handlers import submit_report_feedback, submit_user_report
 from bot.services import send_updated_pdf
 from bot.storage import get_user_record, set_last_pdf, set_user_custom_name, set_user_thumbnail
 from bot.url_handlers import URL_PATTERN, handle_url_message
@@ -64,6 +64,10 @@ async def document_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if is_admin(user.id) and context.user_data.pop("awaiting_admin_post", False):
         await broadcast_to_users(context, message, source_chat_id=message.chat_id, source_message_id=message.message_id)
         return
+    if is_admin(user.id) and await submit_report_feedback(update, context):
+        return
+    if await submit_user_report(update, context):
+        return
     doc = message.document
     filename = doc.file_name or "document"
     rec = set_last_pdf(user.id, doc.file_id, filename)
@@ -78,13 +82,16 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if is_admin(user_id):
         if text == ADMIN_BTN_HEALTH:
             context.user_data.pop("awaiting_admin_post", None)
+            context.user_data.pop("awaiting_report_reply", None)
             await health_handler(update, context)
             return
         if text == ADMIN_BTN_USERS:
             context.user_data.pop("awaiting_admin_post", None)
+            context.user_data.pop("awaiting_report_reply", None)
             await users_handler(update, context)
             return
         if text == ADMIN_BTN_POST:
+            context.user_data.pop("awaiting_report_reply", None)
             context.user_data["awaiting_admin_post"] = True
             cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("বাতিল করুন ❌", callback_data="cancel_post")]])
             await message.reply_text(
@@ -97,6 +104,8 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 await message.reply_text("❌ ব্রডকাস্ট পোস্ট বাতিল করা হয়েছে।")
                 return
             await broadcast_to_users(context, message, source_chat_id=message.chat_id, source_message_id=message.message_id)
+            return
+        if await submit_report_feedback(update, context):
             return
     if await submit_user_report(update, context):
         return
@@ -121,6 +130,8 @@ async def photo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     if is_admin(user.id) and context.user_data.pop("awaiting_admin_post", False):
         await broadcast_to_users(context, message, source_chat_id=message.chat_id, source_message_id=message.message_id)
+        return
+    if is_admin(user.id) and await submit_report_feedback(update, context):
         return
     if await submit_user_report(update, context):
         return

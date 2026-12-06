@@ -10,7 +10,7 @@ from bot.admin_handlers import ADMIN_REPLY_KEYBOARD
 from bot.backup import schedule_backup
 from bot.config import ADMIN_USERNAME
 from bot.media_handlers import send_thumb_options
-from bot.report_handlers import prompt_user_report
+from bot.report_handlers import cancel_report_feedback, prompt_report_feedback, prompt_user_report
 from bot.services import send_updated_pdf
 from bot.stats import record_start
 from bot.storage import get_user_record, select_name_mode, set_awaiting_state
@@ -129,6 +129,10 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text(HELP_TEXT, parse_mode="HTML")
     elif data == "report":
         await prompt_user_report(query.message, context)
+    elif data.startswith("report_reply:"):
+        await prompt_report_feedback(query, context, user_id, data)
+    elif data == "cancel_report_reply":
+        await cancel_report_feedback(query, context, user_id)
     elif data == "cancel_post":
         context.user_data.pop("awaiting_admin_post", None)
         await query.edit_message_text("❌ ব্রডকাস্ট পোস্ট বাতিল করা হয়েছে।")

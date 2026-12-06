@@ -1,78 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070B14"/>
-      <stop offset="50%" stop-color="#0F172A"/>
-      <stop offset="100%" stop-color="#1E1B4B"/>
-    </linearGradient>
-    <radialGradient id="cyanGlow" cx="32%" cy="28%" r="55%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="indigoGlow" cx="72%" cy="74%" r="52%">
-      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.30"/>
-      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="backCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#334155"/>
-      <stop offset="100%" stop-color="#1E293B"/>
-    </linearGradient>
-    <linearGradient id="docGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#E2E8F0"/>
-    </linearGradient>
-    <linearGradient id="thumbSky" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0EA5E9"/>
-      <stop offset="100%" stop-color="#4F46E5"/>
-    </linearGradient>
-    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#6366F1"/>
-    </linearGradient>
-    <linearGradient id="pdfBadgeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#FB7185"/>
-      <stop offset="100%" stop-color="#E11D48"/>
-    </linearGradient>
-    <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#020617" flood-opacity="0.65"/>
-    </filter>
-    <filter id="badgeShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0EA5E9" flood-opacity="0.4"/>
-    </filter>
-  </defs>
+  <!-- Clean matte background -->
+  <rect width="512" height="512" fill="#18181B"/>
 
-  <rect width="512" height="512" fill="url(#bgGrad)"/>
-  <rect width="512" height="512" fill="url(#cyanGlow)"/>
-  <rect width="512" height="512" fill="url(#indigoGlow)"/>
+  <!-- Minimal document card -->
+  <path d="M168 108 H292 L356 172 V380 C356 393.255 345.255 404 332 404 H168 C154.745 404 144 393.255 144 380 V132 C144 118.745 154.745 108 168 108 Z" fill="#FAFAFA"/>
+  <path d="M292 108 V156 C292 164.837 299.163 172 308 172 H356 Z" fill="#E4E4E7"/>
 
-  <circle cx="256" cy="256" r="218" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2"/>
-  <circle cx="256" cy="256" r="186" fill="none" stroke="#38BDF8" stroke-opacity="0.10" stroke-width="1.5" stroke-dasharray="6 8"/>
+  <!-- Simple thumbnail frame -->
+  <rect x="172" y="192" width="156" height="104" rx="12" fill="#F4F4F5" stroke="#E4E4E7" stroke-width="3"/>
+  <circle cx="206" cy="224" r="11" fill="#F59E0B"/>
+  <path d="M174 282 L216 244 L248 272 L278 248 L326 282 V284 C326 290.627 320.627 296 314 296 H186 C179.373 296 174 290.627 174 284 Z" fill="#3F3F46"/>
 
-  <g transform="rotate(-7 240 260)" opacity="0.85">
-    <rect x="130" y="106" width="228" height="304" rx="26" fill="url(#backCardGrad)" stroke="#475569" stroke-width="2"/>
-  </g>
+  <!-- Rename lines -->
+  <rect x="172" y="320" width="112" height="12" rx="6" fill="#27272A"/>
+  <rect x="172" y="346" width="76" height="10" rx="5" fill="#A1A1AA"/>
 
-  <g filter="url(#cardShadow)">
-    <path d="M164 96 H302 L368 162 V388 C368 404.57 354.57 418 338 418 H164 C147.43 418 134 404.57 134 388 V126 C134 109.43 147.43 96 164 96 Z" fill="url(#docGrad)"/>
-    <path d="M302 96 V142 C302 153.05 310.95 162 322 162 H368 Z" fill="#CBD5E1"/>
-    <path d="M302 142 C302 153.05 310.95 162 322 162 H368 L302 96 Z" fill="#94A3B8" opacity="0.25"/>
-  </g>
-
-  <rect x="158" y="128" width="90" height="34" rx="10" fill="url(#pdfBadgeGrad)"/>
-  <text x="203" y="151" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="800" fill="#FFFFFF" letter-spacing="1.6">PDF</text>
-
-  <rect x="158" y="182" width="186" height="122" rx="16" fill="url(#thumbSky)"/>
-  <circle cx="200" cy="220" r="16" fill="#FDE047"/>
-  <path d="M158 286 L208 234 L244 268 L278 232 L344 286 V288 C344 296.84 336.84 304 328 304 H174 C165.16 304 158 296.84 158 288 Z" fill="#0F172A" opacity="0.38"/>
-  <path d="M158 290 L216 244 L252 276 L292 246 L344 290 V288 C344 296.84 336.84 304 328 304 H174 C165.16 304 158 296.84 158 288 Z" fill="#FFFFFF" opacity="0.92"/>
-
-  <rect x="158" y="326" width="144" height="14" rx="7" fill="#334155" opacity="0.82"/>
-  <rect x="158" y="352" width="102" height="12" rx="6" fill="#94A3B8" opacity="0.65"/>
-
-  <g filter="url(#badgeShadow)">
-    <circle cx="356" cy="356" r="56" fill="url(#accentGrad)"/>
-    <circle cx="356" cy="356" r="51" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
-    <path d="M335 377 L341 354 L372 323 C375.5 319.5 381.2 319.5 384.7 323 L389 327.3 C392.5 330.8 392.5 336.5 389 340 L358 371 Z" fill="#FFFFFF"/>
-    <path d="M366 329 L383 346" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/>
-  </g>
+  <!-- Flat edit badge -->
+  <circle cx="348" cy="356" r="46" fill="#2563EB" stroke="#18181B" stroke-width="10"/>
+  <path d="M332 372 L336 355 L359 332 C361.5 329.5 365.5 329.5 368 332 L371 335 C373.5 337.5 373.5 341.5 371 344 L348 367 Z" fill="#FFFFFF"/>
 </svg>
