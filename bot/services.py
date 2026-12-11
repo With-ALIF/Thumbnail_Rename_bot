@@ -1,14 +1,88 @@
+import asyncio
 import html
 import os
+from types import SimpleNamespace
 from typing import Any
+import unicodedata
 
 import httpx
 from telegram import InputFile, Message, Update
-from telegram.error import TelegramError
+from telegram.error import RetryAfter, TelegramError
 from telegram.ext import ContextTypes
 
-from bot.config import DOWNLOAD_DIR
+from bot.config import API_HASH, API_ID, DOWNLOAD_DIR
 from bot.progress import ProgressReporter
+
+_mtproto: Any = None
+_mtproto_lock = asyncio.Lock()
+
+
+async def _get_mtproto(bot_token: str) -> Any:
+    global _mtproto
+    if not API_ID or not API_HASH:
+        return None
+    try:
+        from telethon import TelegramClient
+        from telethon.sessions import StringSession
+    except ImportError:
+        return None
+
+    async with _mtproto_lock:
+        if _mtproto is None:
+            client = TelegramClient(
+                StringSession(),
+                API_ID,
+                API_HASH,
+                receive_updates=False,
+            )
+            await client.start(bot_token=bot_token)
+            _mtproto = client
+        elif not _mtproto.is_connected():
+            await _mtproto.connect()
+        return _mtproto
+
+
+async def close_mtproto() -> None:
+    global _mtproto
+    async with _mtproto_lock:
+        if _mtproto is not None:
+            try:
+                await _mtproto.disconnect()
+            except Exception:
+                pass
+            _mtproto = None
+
+
+def _has_combining_marks(text: str) -> bool:
+    return any(unicodedata.category(ch).startswith("M") for ch in text)
+
+
+async def _send_via_telethon(
+    bot_token: str,
+    chat_id: int,
+    file_path: str,
+    filename: str,
+    caption: str,
+    thumbnail_path: str | None,
+) -> Any:
+    client = await _get_mtproto(bot_token)
+    if client is None:
+        return None
+    from telethon.tl.types import DocumentAttributeFilename
+    from telethon.utils import pack_bot_file_id
+
+    sent = await client.send_file(
+        chat_id,
+        file_path,
+        caption=caption,
+        parse_mode="html",
+        thumb=thumbnail_path if (thumbnail_path and os.path.exists(thumbnail_path)) else None,
+        force_document=True,
+        attributes=[DocumentAttributeFilename(filename)],
+    )
+    bot_file_id = pack_bot_file_id(sent.document) if getattr(sent, "document", None) else None
+    doc_ns = SimpleNamespace(file_id=bot_file_id) if bot_file_id else None
+    return SimpleNamespace(document=doc_ns, message_id=getattr(sent, "id", None))
 
 
 async def _download_telegram_file(
@@ -39,26 +113,58 @@ async def send_pdf_file(
     filename: str,
     user_id: int,
     thumbnail_file_id: str | None = None,
-) -> Message:
-    thumbnail_path = None
-    if thumbnail_file_id:
+    *,
+    thumbnail_path: str | None = None,
+) -> Message | Any:
+    downloaded_thumb = False
+    resolved_thumb = thumbnail_path
+    if not resolved_thumb and thumbnail_file_id:
         thumb_file = await context.bot.get_file(thumbnail_file_id)
-        thumbnail_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_thumb.jpg")
-        await thumb_file.download_to_drive(thumbnail_path)
+        resolved_thumb = os.path.join(DOWNLOAD_DIR, f"{user_id}_thumb.jpg")
+        await thumb_file.download_to_drive(resolved_thumb)
+        downloaded_thumb = True
 
-    caption = f"<b>{html.escape(os.path.splitext(filename)[0])}</b>"
-    with open(pdf_path, "rb") as pdf_fp:
-        kwargs: dict[str, Any] = {
-            "chat_id": chat_id,
-            "document": InputFile(pdf_fp, filename=filename),
-            "caption": caption,
-            "parse_mode": "HTML",
-        }
-        if thumbnail_path:
-            with open(thumbnail_path, "rb") as thumb_fp:
-                kwargs["thumbnail"] = InputFile(thumb_fp)
-                return await context.bot.send_document(**kwargs)
-        return await context.bot.send_document(**kwargs)
+    caption = f"<b>{html.escape(os.path.splitext(filename)[0][:200] or filename)}</b>"
+
+    try:
+        if _has_combining_marks(filename):
+            mtproto_sent = await _send_via_telethon(
+                context.bot.token,
+                chat_id,
+                pdf_path,
+                filename,
+                caption,
+                resolved_thumb,
+            )
+            if mtproto_sent is not None:
+                return mtproto_sent
+
+        for attempt in range(2):
+            try:
+                with open(pdf_path, "rb") as pdf_fp:
+                    kwargs: dict[str, Any] = {
+                        "chat_id": chat_id,
+                        "document": InputFile(pdf_fp, filename=filename),
+                        "caption": caption,
+                        "parse_mode": "HTML",
+                        "read_timeout": 180,
+                        "write_timeout": 180,
+                    }
+                    if resolved_thumb and os.path.exists(resolved_thumb):
+                        with open(resolved_thumb, "rb") as thumb_fp:
+                            kwargs["thumbnail"] = InputFile(thumb_fp)
+                            return await context.bot.send_document(**kwargs)
+                    return await context.bot.send_document(**kwargs)
+            except RetryAfter as exc:
+                if attempt == 1:
+                    raise
+                await asyncio.sleep(float(exc.retry_after) + 1.0)
+    finally:
+        if downloaded_thumb and resolved_thumb and os.path.exists(resolved_thumb):
+            try:
+                os.remove(resolved_thumb)
+            except OSError:
+                pass
 
 
 async def send_updated_pdf(
@@ -84,7 +190,7 @@ async def send_updated_pdf(
         await _download_telegram_file(pdf_file, pdf_path, reporter)
 
         await send_pdf_file(
-            update.effective_chat.id,
+            chat.id,
             context,
             pdf_path,
             filename,

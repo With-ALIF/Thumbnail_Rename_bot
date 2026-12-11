@@ -26,7 +26,10 @@ HELP_TEXT = (
     "• বট PDF ডাউনলোড করে আপনার থাম্বনেইলসহ পাঠিয়ে দেবে।\n\n"
     "<b>৩. ভিডিও ডাউনলোড:</b>\n"
     "• YouTube, Facebook, Instagram, TikTok, X সহ যেকোনো পাবলিক ভিডিও লিংক পাঠান — বট সরাসরি ভিডিও ডাউনলোড করে পাঠাবে।\n\n"
-    "<b>📌 সীমাবদ্ধতা:</b> সর্বোচ্চ ৫০ MB পর্যন্ত PDF/ভিডিও প্রসেস করা যায়।\n"
+    "<b>৪. Google Drive ফোল্ডার ডাউনলোড:</b>\n"
+    "• পাবলিক Google Drive ফোল্ডার লিংক পাঠান — ফোল্ডারের সব ফাইল (সাবফোল্ডারসহ) একে একে ডাউনলোড করে পাঠানো হবে।\n"
+    "• Google Docs, Sheets ও Slides PDF হিসেবে পাঠানো হবে।\n\n"
+    "<b>📌 সীমাবদ্ধতা:</b> প্রতিটি ফাইল সর্বোচ্চ ৫০ MB, একবারে সর্বোচ্চ ৫০টি ফাইল প্রসেস করা যায়।\n"
 )
 
 
@@ -40,9 +43,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     welcome_text = (
         "<b>👋 স্বাগতম!</b>\n\n"
-        "এই বটের মাধ্যমে আপনি যেকোনো <b>ডকুমেন্ট ফাইল</b> (PDF, ZIP, DOCX ইত্যাদি) রিনেম ও কাস্টম থাম্বনেইল যুক্ত করতে পারবেন এবং পাবলিক লিংক থেকে <b>PDF ও ভিডিও</b> ডাউনলোড করতে পারবেন।\n\n"
+        "এই বটের মাধ্যমে আপনি যেকোনো <b>ডকুমেন্ট ফাইল</b> (PDF, ZIP, DOCX ইত্যাদি) রিনেম ও কাস্টম থাম্বনেইল যুক্ত করতে পারবেন এবং পাবলিক লিংক থেকে <b>PDF, ভিডিও ও Google Drive ফোল্ডারের ফাইল</b> ডাউনলোড করতে পারবেন।\n\n"
         "<b>📌 ব্যবহারের নিয়ম:</b>\n"
-        "১. যেকোনো <b>ফাইল/ডকুমেন্ট</b> অথবা <b>পাবলিক PDF/ভিডিও লিংক</b> পাঠান।\n"
+        "১. যেকোনো <b>ফাইল/ডকুমেন্ট</b>, <b>পাবলিক PDF/ভিডিও লিংক</b> অথবা <b>Drive ফোল্ডার লিংক</b> পাঠান।\n"
         "২. প্রথমে ফাইলের <b>নাম</b> (আসল, আগের বা নতুন) নির্বাচন করুন।\n"
         "৩. এরপর <b>থাম্বনেইল</b> (নতুন বা সেভ করা) বেছে নিলেই আপডেটকৃত ফাইল পেয়ে যাবেন।\n\n"
         "শুরু করতে এখনই একটি ফাইল বা লিংক পাঠান। 📄"
@@ -136,6 +139,13 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     elif data == "cancel_post":
         context.user_data.pop("awaiting_admin_post", None)
         await query.edit_message_text("❌ ব্রডকাস্ট পোস্ট বাতিল করা হয়েছে।")
+    elif data == "cancel_drive_folder":
+        cancel_event = context.user_data.get("drive_folder_cancel")
+        if cancel_event is not None:
+            cancel_event.set()
+            await query.edit_message_text("⏹️ প্রসেস বন্ধ করা হচ্ছে, অনুগ্রহ করে একটু অপেক্ষা করুন...")
+        else:
+            await query.edit_message_text("ℹ️ কোনো চলমান Drive ফোল্ডার প্রসেস পাওয়া যায়নি।")
     elif data == "apply_thumb":
         rec = get_user_record(user_id)
         if not rec.get("thumbnail_file_id"):

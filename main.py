@@ -9,8 +9,8 @@ from telegram.ext import (
     filters,
 )
 
-from bot.backup import restore_from_channel
-from bot.config import BOT_TOKEN
+from bot.backup import restore_from_channel, schedule_backup
+from bot.config import BOT_START_TIME, BOT_TOKEN
 from bot.handlers import (
     allow_handler,
     button_handler,
@@ -26,10 +26,18 @@ from bot.handlers import (
     users_handler,
 )
 from bot.keepalive import start_keepalive_server
+from bot.services import close_mtproto
+from bot.stats import get_or_init_start_time
 
 
 async def _post_init(app: Application) -> None:
     await restore_from_channel(app.bot)
+    if get_or_init_start_time(BOT_START_TIME) == BOT_START_TIME:
+        schedule_backup(app.bot)
+
+
+async def _post_shutdown(app: Application) -> None:
+    await close_mtproto()
 
 
 async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -48,6 +56,7 @@ def main() -> None:
         .read_timeout(180)
         .write_timeout(180)
         .post_init(_post_init)
+        .post_shutdown(_post_shutdown)
         .build()
     )
     app.add_error_handler(_error_handler)

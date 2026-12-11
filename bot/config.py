@@ -25,6 +25,8 @@ ADMIN_ID: int | None = _parse_optional_int("ADMIN_ID")
 ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "ALIF1230").strip().lstrip("@")
 BACKUP_CHANNEL_ID: int | None = _parse_optional_int("BACKUP_CHANNEL_ID")
 BACKUP_MESSAGE_ID: int | None = _parse_optional_int("BACKUP_MESSAGE_ID")
+API_ID: int | None = _parse_optional_int("API_ID")
+API_HASH: str = os.getenv("API_HASH", "").strip()
 
 DATA_FILE: str = os.getenv("DATA_FILE", "user_data.json")
 STATS_FILE: str = os.getenv("STATS_FILE", "stats.json")

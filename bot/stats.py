@@ -23,9 +23,23 @@ def load_stats() -> dict[str, Any]:
         if not isinstance(data, dict):
             return _default_stats()
         users = data.get("users")
-        return {"users": users if isinstance(users, dict) else {}}
+        result: dict[str, Any] = {"users": users if isinstance(users, dict) else {}}
+        start_time = data.get("start_time")
+        if isinstance(start_time, (int, float)) and start_time > 0:
+            result["start_time"] = float(start_time)
+        return result
     except (OSError, json.JSONDecodeError):
         return _default_stats()
+
+
+def get_or_init_start_time(fallback: float) -> float:
+    data = load_stats()
+    start_time = data.get("start_time")
+    if isinstance(start_time, (int, float)) and start_time > 0:
+        return float(start_time)
+    data["start_time"] = float(fallback)
+    save_stats(data)
+    return float(fallback)
 
 
 def save_stats(data: dict[str, Any]) -> None:

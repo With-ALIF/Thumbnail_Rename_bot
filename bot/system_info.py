@@ -2,10 +2,12 @@ import os
 import time
 
 from bot.config import BOT_START_TIME
+from bot.stats import get_or_init_start_time
 
 
-def format_uptime(start_time: float = BOT_START_TIME) -> str:
-    elapsed = max(0, int(time.time() - start_time))
+def format_uptime(start_time: float | None = None) -> str:
+    effective_start = get_or_init_start_time(BOT_START_TIME) if start_time is None else start_time
+    elapsed = max(0, int(time.time() - effective_start))
     days, rem = divmod(elapsed, 86400)
     hours, rem = divmod(rem, 3600)
     minutes, seconds = divmod(rem, 60)

@@ -1,3 +1,4 @@
+import html
 import os
 import re
 from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlunparse
@@ -63,12 +64,19 @@ def _extract_filename(response: httpx.Response, url: str) -> str:
     return filename
 
 
-def _extract_gdrive_confirm_url(html_text: str) -> str | None:
-    action_match = re.search(r'action="([^"]+)"', html_text)
+def extract_gdrive_confirm_url(html_text: str) -> str | None:
+    action_match = re.search(r'action=["\']([^"\']+)["\']', html_text)
     if not action_match:
         return None
     action_url = action_match.group(1).replace("&amp;", "&")
-    inputs = dict(re.findall(r'<input[^>]+type="hidden"[^>]+name="([^"]+)"[^>]+value="([^"]*)"', html_text))
+    inputs: dict[str, str] = {}
+    for tag in re.findall(r"<input\b[^>]*>", html_text, re.IGNORECASE):
+        if not re.search(r'type=["\']hidden["\']', tag, re.IGNORECASE):
+            continue
+        name_m = re.search(r'name=["\']([^"\']+)["\']', tag, re.IGNORECASE)
+        val_m = re.search(r'value=["\']([^"\']*)["\']', tag, re.IGNORECASE)
+        if name_m:
+            inputs[name_m.group(1)] = html.unescape(val_m.group(1)) if val_m else ""
     if not inputs:
         return None
     return f"{action_url}?{urlencode(inputs)}"
@@ -94,7 +102,7 @@ async def download_pdf_from_url(
 
                 if "text/html" in content_type and "drive.google.com" in str(response.url):
                     html_body = (await response.aread()).decode("utf-8", errors="ignore")
-                    confirm_url = _extract_gdrive_confirm_url(html_body)
+                    confirm_url = extract_gdrive_confirm_url(html_body)
                     if not confirm_url:
                         raise ValueError("লিংকটি থেকে সরাসরি PDF পাওয়া যায়নি। নিশ্চিত করুন লিংকটি পাবলিক।")
                     return await _stream_pdf_to_file(client, confirm_url, dest_path, url, reporter)

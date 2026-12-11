@@ -15,10 +15,15 @@ from bot.admin_handlers import (
 )
 from bot.backup import schedule_backup
 from bot.broadcast_handlers import broadcast_to_users
+from bot.gdrive import is_gdrive_folder_url
 from bot.report_handlers import submit_report_feedback, submit_user_report
 from bot.services import send_updated_pdf
 from bot.storage import get_user_record, set_last_pdf, set_user_custom_name, set_user_thumbnail
-from bot.url_handlers import URL_PATTERN, handle_url_message
+from bot.url_handlers import (
+    extract_first_url,
+    handle_gdrive_folder_message,
+    handle_url_message,
+)
 
 
 async def send_pdf_options(update: Update, raw_filename: str, has_thumb: bool = False) -> None:
@@ -117,8 +122,12 @@ async def text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         schedule_backup(context.bot)
         await send_thumb_options(message, name, has_thumb=bool(rec.get("thumbnail_file_id")))
         return
-    if URL_PATTERN.match(text):
-        await handle_url_message(update, context, text, user_id, rec, send_pdf_options)
+    first_url = extract_first_url(text)
+    if first_url:
+        if is_gdrive_folder_url(first_url):
+            await handle_gdrive_folder_message(update, context, first_url, user_id)
+            return
+        await handle_url_message(update, context, first_url, user_id, rec, send_pdf_options)
         return
     hint = "❌ সঠিক লিংক চেনা যায়নি।\nঅনুগ্রহ করে <code>http://</code> বা <code>https://</code> দিয়ে শুরু হওয়া সঠিক লিংক পাঠান।" if ("://" in text or "http" in text.lower() or "." in text) else "দয়া করে একটি PDF ফাইল অথবা পাবলিক PDF/ভিডিও লিংক পাঠান। সাহায্যের জন্য /help দেখুন।"
     await message.reply_text(hint, parse_mode="HTML")

@@ -11,6 +11,14 @@ from bot.config import DOWNLOAD_DIR
 from bot.progress import ProgressReporter
 
 MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024
+_BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+
+
+class _VideoTooLargeError(ValueError):
+    pass
 
 VIDEO_HOSTS = (
     "youtube.com",
@@ -127,31 +135,64 @@ def _download_sync(
     return file_path, title
 
 
+async def _resolve_tiktok_url(client: httpx.AsyncClient, url: str) -> str:
+    host = urlparse(url).netloc.lower()
+    if host.startswith(("vm.tiktok.com", "vt.tiktok.com")) or "/t/" in url:
+        try:
+            resp = await client.get(url)
+            resolved = str(resp.url).strip()
+            if resolved and "tiktok.com" in urlparse(resolved).netloc.lower():
+                return resolved.split("?")[0]
+        except httpx.HTTPError:
+            pass
+    return url
+
+
+async def _fetch_tikwm_data(client: httpx.AsyncClient, target_url: str) -> dict[str, Any] | None:
+    for attempt in range(2):
+        api_resp = await client.get("https://www.tikwm.com/api/", params={"url": target_url})
+        if api_resp.status_code == 429 and attempt == 0:
+            await asyncio.sleep(1.2)
+            continue
+        api_resp.raise_for_status()
+        payload = api_resp.json()
+        if isinstance(payload, dict):
+            data = payload.get("data")
+            if isinstance(data, dict) and (data.get("play") or data.get("hdplay") or data.get("wmplay")):
+                return data
+            msg = str(payload.get("msg") or "").lower()
+            if attempt == 0 and ("limit" in msg or "frequent" in msg or "busy" in msg):
+                await asyncio.sleep(1.2)
+                continue
+        return None
+    return None
+
+
 async def _download_tiktok_fallback(
     url: str,
     user_id: int,
     reporter: ProgressReporter | None = None,
-) -> tuple[str, str]:
+) -> tuple[str, str, str]:
     clean_url = url.strip().rstrip("?")
     dest_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_tiktok.mp4")
 
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        )
-    }
+    headers = {"User-Agent": _BROWSER_UA}
     async with httpx.AsyncClient(follow_redirects=True, timeout=60.0, headers=headers) as client:
-        api_resp = await client.get(
-            "https://www.tikwm.com/api/",
-            params={"url": clean_url},
+        resolved_url = await _resolve_tiktok_url(client, clean_url)
+        data = await _fetch_tikwm_data(client, clean_url)
+        if not data and resolved_url != clean_url:
+            data = await _fetch_tikwm_data(client, resolved_url)
+
+        video_url = (
+            data.get("play") or data.get("hdplay") or data.get("wmplay")
+            if isinstance(data, dict)
+            else None
         )
-        api_resp.raise_for_status()
-        payload = api_resp.json()
-        data = payload.get("data") if isinstance(payload, dict) else None
-        video_url = data.get("play") if isinstance(data, dict) else None
         if not video_url:
-            raise ValueError("TikTok ভিডিওটি ডাউনলোড করা যায়নি। নিশ্চিত করুন লিংকটি পাবলিক ও সঠিক।")
+            raise ValueError(f"UNRESOLVED:{resolved_url}")
+
+        if isinstance(video_url, str) and video_url.startswith("/"):
+            video_url = f"https://www.tikwm.com{video_url}"
 
         title = _sanitize_title(str(data.get("title") or "TikTok Video"))
         async with client.stream("GET", video_url) as stream_resp:
@@ -159,7 +200,7 @@ async def _download_tiktok_fallback(
             content_length = stream_resp.headers.get("content-length")
             total_size = int(content_length) if content_length and content_length.isdigit() else None
             if total_size and total_size > MAX_VIDEO_SIZE_BYTES:
-                raise ValueError("ভিডিওর সাইজ ৫০ MB-এর বেশি হওয়ায় টেলিগ্রামে পাঠানো সম্ভব নয়।")
+                raise _VideoTooLargeError("ভিডিওর সাইজ ৫০ MB-এর বেশি হওয়ায় টেলিগ্রামে পাঠানো সম্ভব নয়।")
             if reporter and total_size:
                 reporter.set_total(total_size)
 
@@ -168,12 +209,12 @@ async def _download_tiktok_fallback(
                 async for chunk in stream_resp.aiter_bytes(chunk_size=65536):
                     downloaded += len(chunk)
                     if downloaded > MAX_VIDEO_SIZE_BYTES:
-                        raise ValueError("ভিডিওর সাইজ ৫০ MB-এর বেশি হওয়ায় টেলিগ্রামে পাঠানো সম্ভব নয়।")
+                        raise _VideoTooLargeError("ভিডিওর সাইজ ৫০ MB-এর বেশি হওয়ায় টেলিগ্রামে পাঠানো সম্ভব নয়।")
                     fp.write(chunk)
                     if reporter:
                         await reporter.update(downloaded)
 
-    return dest_path, title
+    return dest_path, title, resolved_url
 
 
 async def download_video_from_url(
@@ -183,17 +224,23 @@ async def download_video_from_url(
 ) -> tuple[str, str]:
     loop = asyncio.get_running_loop()
     is_tiktok = "tiktok.com" in urlparse(url.strip()).netloc.lower()
+    target_url = url
 
     if is_tiktok:
         try:
-            return await _download_tiktok_fallback(url, user_id, reporter)
-        except ValueError:
+            file_path, title, _ = await _download_tiktok_fallback(url, user_id, reporter)
+            return file_path, title
+        except _VideoTooLargeError:
             raise
+        except ValueError as exc:
+            msg = str(exc)
+            if msg.startswith("UNRESOLVED:"):
+                target_url = msg.split(":", 1)[1] or url
         except Exception:
             pass
 
     try:
-        return await asyncio.to_thread(_download_sync, url, user_id, loop, reporter)
+        return await asyncio.to_thread(_download_sync, target_url, user_id, loop, reporter)
     except ValueError:
         raise
     except Exception as exc:
