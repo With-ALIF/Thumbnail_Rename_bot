@@ -15,3 +15,5 @@ services:
         sync: false
       - key: BACKUP_MESSAGE_ID
         sync: false
+      - key: YOUTUBE_PROXY
+        sync: false

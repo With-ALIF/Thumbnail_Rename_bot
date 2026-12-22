@@ -1,7 +1,10 @@
 import asyncio
+import base64
+import binascii
 import os
 import re
 import shutil
+import time
 from typing import Any
 from urllib.parse import urlparse
 
@@ -11,13 +14,33 @@ from bot.config import DOWNLOAD_DIR
 from bot.progress import ProgressReporter
 
 MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024
+COOKIES_FILE = os.getenv("COOKIES_FILE", "cookies.txt")
 _BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
 
+_YOUTUBE_CLIENT_FALLBACKS: tuple[str | None, ...] = (
+    None,  
+    "tv,web_safari",
+    "android_vr",
+    "tv_downgraded",
+    "web_embedded",
+)
+_BOT_CHECK_MARKERS = (
+    "sign in to confirm",
+    "not a bot",
+    "login required",
+    "captcha",
+    "http error 403",
+)
+
 
 class _VideoTooLargeError(ValueError):
+    pass
+
+
+class _YouTubeBotCheckError(ValueError):
     pass
 
 VIDEO_HOSTS = (
@@ -67,6 +90,37 @@ def _get_ffmpeg_path() -> str | None:
         return None
 
 
+def _resolve_cookies_file() -> str | None:
+    """Use cookies.txt from disk, or materialize it from a Render/local env var."""
+    raw_cookies = os.getenv("YOUTUBE_COOKIES", "").strip()
+    b64_cookies = os.getenv("YOUTUBE_COOKIES_B64", "").strip()
+    if not raw_cookies and not b64_cookies:
+        return COOKIES_FILE if os.path.exists(COOKIES_FILE) else None
+
+    if b64_cookies:
+        try:
+            content = base64.b64decode(b64_cookies, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            print("⚠️ YOUTUBE_COOKIES_B64 পড়া যায়নি; cookies ছাড়াই চেষ্টা করা হবে।")
+            return COOKIES_FILE if os.path.exists(COOKIES_FILE) else None
+    else:
+        if "\\n" in raw_cookies and "\n" not in raw_cookies:
+            raw_cookies = raw_cookies.replace("\\n", "\n")
+        content = raw_cookies
+
+    if "youtube.com" not in content.lower():
+        print("⚠️ YouTube cookie পাওয়া যায়নি; cookies ছাড়াই চেষ্টা করা হবে।")
+        return COOKIES_FILE if os.path.exists(COOKIES_FILE) else None
+
+    with open(COOKIES_FILE, "w", encoding="utf-8", newline="\n") as fp:
+        fp.write(content if content.endswith("\n") else content + "\n")
+    try:
+        os.chmod(COOKIES_FILE, 0o600)
+    except OSError:
+        pass
+    return COOKIES_FILE
+
+
 def _download_sync(
     url: str,
     user_id: int,
@@ -105,24 +159,68 @@ def _download_sync(
         "quiet": True,
         "no_warnings": True,
         "progress_hooks": [progress_hook],
+        "overwrites": True,
+        "socket_timeout": 20,
+        "retries": 2,
+        "fragment_retries": 2,
+        "extractor_retries": 0,
+        "sleep_requests": 1,
     }
+    cookies_file = _resolve_cookies_file()
+    if cookies_file:
+        ydl_opts["cookiefile"] = cookies_file
     if ffmpeg_path:
         ydl_opts["ffmpeg_location"] = ffmpeg_path
         ydl_opts["merge_output_format"] = "mp4"
 
     clean_url = url.strip().rstrip("?")
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(clean_url, download=True)
-        if not info:
-            raise ValueError("এই লিংক থেকে কোনো ভিডিও পাওয়া যায়নি।")
-        if "entries" in info and info["entries"]:
-            info = info["entries"][0]
-        requested = info.get("requested_downloads") or []
-        file_path = (
-            requested[0].get("filepath")
-            if requested and isinstance(requested[0], dict)
-            else None
-        ) or ydl.prepare_filename(info)
+    host = urlparse(clean_url).netloc.lower()
+    is_youtube = host == "youtube.com" or host.endswith(".youtube.com") or host in ("youtu.be", "www.youtu.be", "music.youtube.com")
+    if is_youtube:
+        proxy = os.getenv("YOUTUBE_PROXY", "").strip()
+        if proxy:
+            ydl_opts["proxy"] = proxy
+        impersonate = os.getenv("YOUTUBE_IMPERSONATE", "").strip()
+        if impersonate:
+            ydl_opts["impersonate"] = impersonate
+        forced_client = os.getenv("YOUTUBE_PLAYER_CLIENT", "").strip()
+        client_attempts: tuple[str | None, ...] = (forced_client,) if forced_client else _YOUTUBE_CLIENT_FALLBACKS
+    else:
+        client_attempts = (None,)
+
+    last_error: Exception | None = None
+    for attempt, player_client in enumerate(client_attempts):
+        if attempt:
+            time.sleep(min(1.5 * attempt, 4.0))
+        opts = dict(ydl_opts)
+        if player_client:
+            opts["extractor_args"] = {
+                "youtube": {
+                    "player_client": [c.strip() for c in player_client.split(",") if c.strip()],
+                }
+            }
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(clean_url, download=True)
+                if not info:
+                    raise ValueError("এই লিংক থেকে কোনো ভিডিও পাওয়া যায়নি।")
+                if "entries" in info and info["entries"]:
+                    info = info["entries"][0]
+                requested = info.get("requested_downloads") or []
+                file_path = (
+                    requested[0].get("filepath")
+                    if requested and isinstance(requested[0], dict)
+                    else None
+                ) or ydl.prepare_filename(info)
+            break
+        except Exception as exc:
+            msg = str(exc).lower()
+            if not is_youtube or not any(marker in msg for marker in _BOT_CHECK_MARKERS):
+                raise
+            last_error = exc
+            print(f"WARNING: YouTube client '{player_client or 'default'}' blocked: {exc}")
+    else:
+        raise _YouTubeBotCheckError(str(last_error)) from last_error
 
     if not os.path.exists(file_path):
         raise ValueError("ভিডিও ফাইলটি ডাউনলোড করা যায়নি (সম্ভবত ৫০ MB-এর বেশি বা প্রাইভেট লিংক)।")
@@ -241,10 +339,19 @@ async def download_video_from_url(
 
     try:
         return await asyncio.to_thread(_download_sync, target_url, user_id, loop, reporter)
+    except _YouTubeBotCheckError as exc:
+        print(f"⚠️ YouTube bot check after client rotation ({target_url}): {exc}")
+        raise ValueError(
+            "YouTube সার্ভার এই IP-তে Bot Check সক্রিয় করেছে। কিছুক্ষণ পর আবার চেষ্টা করুন; "
+            "Render-এর মতো ক্লাউড IP-তে YOUTUBE_PROXY (রেসিডেনশিয়াল প্রক্সি) সেট করলে সমাধান হয়।"
+        ) from exc
     except ValueError:
         raise
     except Exception as exc:
+        print(f"⚠️ Video download failed ({target_url}): {exc}")
         msg = str(exc).lower()
         if "file is larger than max-filesize" in msg:
             raise ValueError("ভিডিওর সাইজ ৫০ MB-এর বেশি হওয়ায় টেলিগ্রামে পাঠানো সম্ভব নয়।") from exc
+        if "sign in to confirm" in msg or "not a bot" in msg or "login required" in msg:
+            raise ValueError("YouTube সার্ভার রিকোয়েস্ট ব্লক করেছে (Bot Check)। একটু পর আবার চেষ্টা করুন।") from exc
         raise ValueError("ভিডিও ডাউনলোড করা যায়নি। নিশ্চিত করুন লিংকটি পাবলিক ও সঠিক।") from exc

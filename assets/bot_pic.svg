@@ -1,21 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <!-- Clean matte background -->
-  <rect width="512" height="512" fill="#18181B"/>
+  <!-- Clean studio dark background -->
+  <rect width="512" height="512" fill="#0E1015"/>
 
-  <!-- Minimal document card -->
-  <path d="M168 108 H292 L356 172 V380 C356 393.255 345.255 404 332 404 H168 C154.745 404 144 393.255 144 380 V132 C144 118.745 154.745 108 168 108 Z" fill="#FAFAFA"/>
-  <path d="M292 108 V156 C292 164.837 299.163 172 308 172 H356 Z" fill="#E4E4E7"/>
+  <!-- Centered rounded document silhouette -->
+  <path d="M156 96 H294 L376 178 V384 C376 401.673 361.673 416 344 416 H156 C138.327 416 124 401.673 124 384 V128 C124 110.327 138.327 96 156 96 Z" fill="#F4F2EC"/>
 
-  <!-- Simple thumbnail frame -->
-  <rect x="172" y="192" width="156" height="104" rx="12" fill="#F4F4F5" stroke="#E4E4E7" stroke-width="3"/>
-  <circle cx="206" cy="224" r="11" fill="#F59E0B"/>
-  <path d="M174 282 L216 244 L248 272 L278 248 L326 282 V284 C326 290.627 320.627 296 314 296 H186 C179.373 296 174 290.627 174 284 Z" fill="#3F3F46"/>
+  <!-- Signature warm coral folded corner -->
+  <path d="M294 96 V154 C294 167.255 304.745 178 318 178 H376 Z" fill="#E85D3F"/>
 
-  <!-- Rename lines -->
-  <rect x="172" y="320" width="112" height="12" rx="6" fill="#27272A"/>
-  <rect x="172" y="346" width="76" height="10" rx="5" fill="#A1A1AA"/>
+  <!-- Minimalist thumbnail block (smooth abstract horizon, no jagged clipart) -->
+  <rect x="160" y="198" width="180" height="114" rx="18" fill="#1D4ED8"/>
+  <circle cx="298" cy="236" r="14" fill="#F4F2EC" opacity="0.95"/>
+  <path d="M160 288 C196 254 232 254 268 282 C292 300 318 294 340 276 V294 C340 303.941 331.941 312 322 312 H178 C168.059 312 160 303.941 160 294 Z" fill="#0E1015" opacity="0.28"/>
 
-  <!-- Flat edit badge -->
-  <circle cx="348" cy="356" r="46" fill="#2563EB" stroke="#18181B" stroke-width="10"/>
-  <path d="M332 372 L336 355 L359 332 C361.5 329.5 365.5 329.5 368 332 L371 335 C373.5 337.5 373.5 341.5 371 344 L348 367 Z" fill="#FFFFFF"/>
+  <!-- Clean rename bar + active cursor -->
+  <rect x="160" y="338" width="118" height="16" rx="8" fill="#0E1015"/>
+  <rect x="288" y="333" width="6" height="26" rx="3" fill="#1D4ED8"/>
+  <rect x="160" y="368" width="76" height="12" rx="6" fill="#B8B4A8"/>
 </svg>
