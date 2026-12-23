@@ -8,7 +8,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Mess
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from bot.config import DOWNLOAD_DIR
+from bot.config import make_work_dir, remove_work_dir
 from bot.downloader import download_pdf_from_url
 from bot.gdrive import (
     MAX_FOLDER_FILES,
@@ -113,10 +113,12 @@ async def handle_gdrive_folder_message(
         rec = get_user_record(user_id)
         thumbnail_file_id = rec.get("thumbnail_file_id")
         thumbnail_path: str | None = None
+        thumb_dir: str | None = None
         if thumbnail_file_id:
             try:
                 thumb_file = await context.bot.get_file(thumbnail_file_id)
-                thumbnail_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_folder_thumb.jpg")
+                thumb_dir = make_work_dir(user_id)
+                thumbnail_path = os.path.join(thumb_dir, f"{user_id}_folder_thumb.jpg")
                 await thumb_file.download_to_drive(thumbnail_path)
             except TelegramError:
                 thumbnail_path = None
@@ -175,17 +177,9 @@ async def handle_gdrive_folder_message(
                     failed.append(display_name)
                     print(f"⚠️ Drive folder unexpected error ({display_name}): {exc}")
                 finally:
-                    if file_path and os.path.exists(file_path):
-                        try:
-                            os.remove(file_path)
-                        except OSError:
-                            pass
+                    remove_work_dir(file_path)
         finally:
-            if thumbnail_path and os.path.exists(thumbnail_path):
-                try:
-                    os.remove(thumbnail_path)
-                except OSError:
-                    pass
+            remove_work_dir(thumb_dir)
             if context.user_data.get("drive_folder_cancel") is cancel_event:
                 context.user_data.pop("drive_folder_cancel", None)
 
@@ -252,7 +246,9 @@ async def handle_url_message(
             update.effective_chat.id, context, file_path, filename, user_id, rec.get("thumbnail_file_id")
         )
         if sent_msg.document:
-            rec = set_last_pdf(user_id, sent_msg.document.file_id, filename)
+            rec = set_last_pdf(
+                user_id, sent_msg.document.file_id, filename, sent_msg.message_id
+            )
         await status_msg.delete()
         await on_pdf_options(update, filename, has_thumb=bool(rec.get("thumbnail_file_id")))
     except ValueError as exc:
@@ -260,8 +256,10 @@ async def handle_url_message(
     except httpx.HTTPError:
         await status_msg.edit_text("❌ লিংকটি থেকে ফাইল ডাউনলোড করা যায়নি। নিশ্চিত করুন লিংকটি পাবলিক ও সচল।")
     except TelegramError as exc:
-        print(f"⚠️ send_video failed: {exc}")
-        await status_msg.edit_text("❌ ভিডিওটি টেলিগ্রামে পাঠানো যায়নি।")
+        print(f"⚠️ Telegram send failed: {exc}")
+        await status_msg.edit_text("❌ ফাইলটি টেলিগ্রামে পাঠানো যায়নি।")
+    except Exception as exc:
+        print(f"⚠️ URL processing failed: {type(exc).__name__}: {exc}")
+        await _safe_edit(status_msg, "❌ ফাইলটি প্রসেস করা যায়নি। একটু পরে আবার চেষ্টা করুন।")
     finally:
-        if file_path and os.path.exists(file_path):
-            os.remove(file_path)
+        remove_work_dir(file_path)

@@ -151,10 +151,10 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if not rec.get("thumbnail_file_id"):
             await query.message.reply_text("কোনো থাম্বনেইল সেভ করা নেই। আগে একটি থাম্বনেইল সেট করুন।")
             return
-        await send_updated_pdf(update, context, rec)
-        await query.message.reply_text("আপডেটকৃত ফাইল আপনার সেভ করা থাম্বনেইল সহ পাঠানো হয়েছে।")
+        if await send_updated_pdf(update, context, rec):
+            await query.message.reply_text("আপডেটকৃত ফাইল আপনার সেভ করা থাম্বনেইল সহ পাঠানো হয়েছে।")
     elif data == "send_no_thumb":
         rec = dict(get_user_record(user_id))
         rec["thumbnail_file_id"] = None
-        await send_updated_pdf(update, context, rec)
-        await query.message.reply_text("আপডেটকৃত ফাইল পাঠানো হয়েছে।")
+        if await send_updated_pdf(update, context, rec):
+            await query.message.reply_text("আপডেটকৃত ফাইল পাঠানো হয়েছে।")

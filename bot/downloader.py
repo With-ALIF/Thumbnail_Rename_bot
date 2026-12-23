@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlunparse
 
 import httpx
 
-from bot.config import DOWNLOAD_DIR
+from bot.config import make_work_dir, remove_work_dir
 from bot.progress import ProgressReporter
 
 MAX_PDF_SIZE_BYTES = 50 * 1024 * 1024
@@ -88,7 +88,8 @@ async def download_pdf_from_url(
     reporter: ProgressReporter | None = None,
 ) -> tuple[str, str]:
     target_url = normalize_pdf_url(url)
-    dest_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_url_download.pdf")
+    work_dir = make_work_dir(user_id)
+    dest_path = os.path.join(work_dir, f"{user_id}_url_download.pdf")
 
     try:
         async with httpx.AsyncClient(
@@ -108,9 +109,8 @@ async def download_pdf_from_url(
                     return await _stream_pdf_to_file(client, confirm_url, dest_path, url, reporter)
 
                 return await _write_pdf_stream(response, dest_path, url, reporter)
-    except Exception:
-        if os.path.exists(dest_path):
-            os.remove(dest_path)
+    except BaseException:
+        remove_work_dir(work_dir)
         raise
 
 

@@ -7,11 +7,13 @@ import unicodedata
 
 import httpx
 from telegram import InputFile, Message, Update
-from telegram.error import RetryAfter, TelegramError
+from telegram.error import BadRequest, RetryAfter, TelegramError
 from telegram.ext import ContextTypes
 
-from bot.config import API_HASH, API_ID, DOWNLOAD_DIR
+from bot.config import API_HASH, API_ID, make_work_dir, remove_work_dir
 from bot.progress import ProgressReporter
+
+MAX_SEND_SIZE_BYTES = 50 * 1024 * 1024
 
 _mtproto: Any = None
 _mtproto_lock = asyncio.Lock()
@@ -106,6 +108,33 @@ async def _download_telegram_file(
     await telegram_file.download_to_drive(dest_path)
 
 
+async def _download_via_mtproto(
+    bot_token: str,
+    message_id: int | None,
+    dest_path: str,
+    reporter: ProgressReporter,
+) -> None:
+    """Bot API cannot download files over 20 MB, so fetch the message over MTProto."""
+    client = await _get_mtproto(bot_token)
+    if client is None:
+        raise ValueError("২০ MB-এর বেশি ফাইল প্রসেস করতে সার্ভারে API_ID ও API_HASH সেট থাকা দরকার।")
+    if not message_id:
+        raise ValueError("ফাইলটি আর পাওয়া যাচ্ছে না। অনুগ্রহ করে আবার পাঠান।")
+
+    message = await client.get_messages(None, ids=message_id)
+    if message is None or message.document is None:
+        raise ValueError("ফাইলটি আর পাওয়া যাচ্ছে না। অনুগ্রহ করে আবার পাঠান।")
+    size = message.document.size
+    if size > MAX_SEND_SIZE_BYTES:
+        raise ValueError("ফাইলের সাইজ ৫০ MB-এর বেশি হওয়ায় টেলিগ্রামে পাঠানো সম্ভব নয়।")
+    reporter.set_total(size)
+
+    async def _progress(received: int, total: int) -> None:
+        await reporter.update(received)
+
+    await client.download_media(message, file=dest_path, progress_callback=_progress)
+
+
 async def send_pdf_file(
     chat_id: int,
     context: ContextTypes.DEFAULT_TYPE,
@@ -116,13 +145,13 @@ async def send_pdf_file(
     *,
     thumbnail_path: str | None = None,
 ) -> Message | Any:
-    downloaded_thumb = False
+    thumb_dir: str | None = None
     resolved_thumb = thumbnail_path
     if not resolved_thumb and thumbnail_file_id:
         thumb_file = await context.bot.get_file(thumbnail_file_id)
-        resolved_thumb = os.path.join(DOWNLOAD_DIR, f"{user_id}_thumb.jpg")
+        thumb_dir = make_work_dir(user_id)
+        resolved_thumb = os.path.join(thumb_dir, f"{user_id}_thumb.jpg")
         await thumb_file.download_to_drive(resolved_thumb)
-        downloaded_thumb = True
 
     caption = f"<b>{html.escape(os.path.splitext(filename)[0][:200] or filename)}</b>"
 
@@ -160,45 +189,64 @@ async def send_pdf_file(
                     raise
                 await asyncio.sleep(float(exc.retry_after) + 1.0)
     finally:
-        if downloaded_thumb and resolved_thumb and os.path.exists(resolved_thumb):
-            try:
-                os.remove(resolved_thumb)
-            except OSError:
-                pass
+        remove_work_dir(thumb_dir)
 
 
 async def send_updated_pdf(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
     rec: dict[str, Any],
-) -> None:
+) -> bool:
+    """Send the user's last file again with the new name/thumbnail. True on success."""
     message = update.effective_message
     user = update.effective_user
     chat = update.effective_chat
-    if not rec.get("last_pdf_id") or not message or not user or not chat:
-        return
+    if not message or not user or not chat:
+        return False
+
+    # read everything before the first await: another update may change the record
+    file_id = rec.get("last_pdf_id")
+    message_id = rec.get("last_pdf_message_id")
+    filename = rec.get("custom_name") or "Updated.pdf"
+    thumbnail_file_id = rec.get("thumbnail_file_id")
+    if not file_id:
+        await message.reply_text("প্রথমে একটি ফাইল পাঠান।")
+        return False
 
     status_msg = await message.reply_text("⏳ প্রসেসিং হচ্ছে...")
+    work_dir: str | None = None
+    error: str | None = None
     try:
-        user_id = user.id
-        filename = rec.get("custom_name") or "Updated.pdf"
+        work_dir = make_work_dir(user.id)
         orig_ext = os.path.splitext(filename)[1] or ".pdf"
-        pdf_file = await context.bot.get_file(rec["last_pdf_id"])
-        pdf_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_original{orig_ext}")
+        pdf_path = os.path.join(work_dir, f"{user.id}_original{orig_ext}")
 
-        reporter = ProgressReporter(status_msg, getattr(pdf_file, "file_size", None))
-        await _download_telegram_file(pdf_file, pdf_path, reporter)
-
-        await send_pdf_file(
-            chat.id,
-            context,
-            pdf_path,
-            filename,
-            user_id,
-            rec.get("thumbnail_file_id"),
-        )
-    finally:
         try:
+            pdf_file = await context.bot.get_file(file_id)
+        except BadRequest as exc:
+            if "too big" not in str(exc).lower():
+                raise
+            await _download_via_mtproto(
+                context.bot.token, message_id, pdf_path, ProgressReporter(status_msg)
+            )
+        else:
+            reporter = ProgressReporter(status_msg, getattr(pdf_file, "file_size", None))
+            await _download_telegram_file(pdf_file, pdf_path, reporter)
+
+        await send_pdf_file(chat.id, context, pdf_path, filename, user.id, thumbnail_file_id)
+    except ValueError as exc:
+        error = f"❌ {exc}"
+    except Exception as exc:
+        print(f"⚠️ Sending updated file failed: {type(exc).__name__}: {exc}")
+        error = "❌ ফাইলটি পাঠানো যায়নি। একটু পরে আবার চেষ্টা করুন।"
+    finally:
+        remove_work_dir(work_dir)
+
+    try:
+        if error:
+            await status_msg.edit_text(error)
+        else:
             await status_msg.delete()
-        except TelegramError:
-            pass
+    except TelegramError:
+        pass
+    return error is None

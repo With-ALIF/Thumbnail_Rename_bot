@@ -1,4 +1,6 @@
 import os
+import shutil
+import tempfile
 import time
 from dotenv import load_dotenv
 
@@ -34,3 +36,21 @@ ALLOWED_FILE: str = os.getenv("ALLOWED_FILE", "allowed_users.json")
 DOWNLOAD_DIR: str = os.getenv("DOWNLOAD_DIR", "downloads")
 
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+
+
+def make_work_dir(user_id: int) -> str:
+    """Unique folder per task, so parallel downloads never share a file."""
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+    return tempfile.mkdtemp(prefix=f"{user_id}_", dir=DOWNLOAD_DIR)
+
+
+def remove_work_dir(path: str | None) -> None:
+    """Remove a work folder, given the folder itself or a file inside it."""
+    if not path:
+        return
+    root = os.path.abspath(DOWNLOAD_DIR)
+    target = os.path.abspath(path)
+    if os.path.dirname(target) != root:
+        target = os.path.dirname(target)
+    if os.path.dirname(target) == root:
+        shutil.rmtree(target, ignore_errors=True)

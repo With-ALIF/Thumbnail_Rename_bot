@@ -75,7 +75,7 @@ async def document_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     doc = message.document
     filename = doc.file_name or "document"
-    rec = set_last_pdf(user.id, doc.file_id, filename)
+    rec = set_last_pdf(user.id, doc.file_id, filename, message.message_id)
     await send_pdf_options(update, filename, has_thumb=bool(rec.get("thumbnail_file_id")))
 
 
@@ -150,5 +150,5 @@ async def photo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         rec = set_user_thumbnail(user.id, thumb.file_id)
         schedule_backup(context.bot)
         await message.reply_text("থাম্বনেইল সংরক্ষিত হয়েছে।")
-        await send_updated_pdf(update, context, rec)
-        await message.reply_text("আপডেটকৃত PDF আপনার থাম্বনেইল সহ পাঠানো হয়েছে।")
+        if await send_updated_pdf(update, context, rec):
+            await message.reply_text("আপডেটকৃত PDF আপনার থাম্বনেইল সহ পাঠানো হয়েছে।")

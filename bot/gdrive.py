@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
 
-from bot.config import DOWNLOAD_DIR
+from bot.config import make_work_dir, remove_work_dir
 from bot.downloader import extract_gdrive_confirm_url
 from bot.progress import ProgressReporter
 
@@ -350,7 +350,8 @@ async def download_drive_entry(
 
     filename = filename_for_entry(entry)
     extension = os.path.splitext(filename)[1] or ".bin"
-    dest_path = os.path.join(DOWNLOAD_DIR, f"{user_id}_drive_{index}{extension}")
+    work_dir = make_work_dir(user_id)
+    dest_path = os.path.join(work_dir, f"{user_id}_drive_{index}{extension}")
     url = _build_download_url(entry)
 
     try:
@@ -389,12 +390,8 @@ async def download_drive_entry(
 
                 filename = _resolve_final_filename(response, entry, filename)
                 await _write_stream(response, dest_path, reporter)
-    except Exception:
-        if os.path.exists(dest_path):
-            try:
-                os.remove(dest_path)
-            except OSError:
-                pass
+    except BaseException:
+        remove_work_dir(work_dir)
         raise
 
     return dest_path, filename

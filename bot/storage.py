@@ -60,9 +60,16 @@ def set_user_custom_name(user_id: int, filename: str) -> dict[str, Any]:
     return rec
 
 
-def set_last_pdf(user_id: int, file_id: str, filename: str | None = None) -> dict[str, Any]:
+def set_last_pdf(
+    user_id: int,
+    file_id: str,
+    filename: str | None = None,
+    message_id: int | None = None,
+) -> dict[str, Any]:
     rec = get_user_record(user_id)
     rec["last_pdf_id"] = file_id
+    # needed to download files over 20 MB through MTProto
+    rec["last_pdf_message_id"] = message_id
     rec["original_name"] = filename
     rec["custom_name"] = filename
     save_data(data_store)

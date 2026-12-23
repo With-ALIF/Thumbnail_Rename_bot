@@ -20,3 +20,5 @@ allowed_users.json
 .DS_Store
 Thumbs.db
 cookies.txt
+*_cookies.txt
+cookies001.txt

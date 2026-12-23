@@ -17,3 +17,17 @@ services:
         sync: false
       - key: YOUTUBE_PROXY
         sync: false
+      - key: VIDEO_PROXY
+        sync: false
+      - key: YOUTUBE_COOKIES_B64
+        sync: false
+      - key: YOUTUBE_PO_TOKEN
+        sync: false
+      - key: POT_PROVIDER_URL
+        sync: false
+      - key: INSTAGRAM_COOKIES_B64
+        sync: false
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false

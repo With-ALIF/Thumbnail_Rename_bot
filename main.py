@@ -52,6 +52,7 @@ def main() -> None:
     app = (
         ApplicationBuilder()
         .token(BOT_TOKEN)
+        .concurrent_updates(8)
         .connect_timeout(30)
         .read_timeout(180)
         .write_timeout(180)
